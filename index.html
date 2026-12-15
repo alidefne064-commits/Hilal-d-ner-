@@ -216,7 +216,7 @@ footer{background:#1f1716;color:#f3e8e2;margin-top:34px;padding:26px 14px calc(2
       <div><b data-brand>Hilal Döner</b><small>Teslimat <span id="deliveryText">30–40 dk</span></small></div>
     </div>
     <button class="iconBtn" data-act="share" aria-label="Paylaş">↗</button>
-    <button class="iconBtn hidden" id="accountIcon" data-act="account" aria-label="Müşteri Hesabı">👤</button>
+    <button class="iconBtn" id="accountIcon" data-act="account" aria-label="Müşteri Hesabı">👤</button>
     <button class="iconBtn" data-act="cart" aria-label="Sepet">🛒<span class="badge hidden" id="badge">0</span></button>
   </div>
   <div class="statusLine"><span class="dot" id="dot"></span><span id="statusText"></span><span class="sub" id="hoursText"></span></div>
@@ -689,10 +689,16 @@ function renderAccountSheet(){
           '<div class="line">'+fmtTime(o.createdAt)+'</div>'+
           '<div class="line">'+o.items.map(function(i){ return i.qty+'× '+esc(i.name); }).join(", ")+'</div>'+
           (o.manager_rating?' <div class="line">Müşteri puanı: '+o.manager_rating+' / 5'+(o.manager_note?' · '+esc(o.manager_note):"")+'</div>':'')+
+          (o.status==="Teslim Edildi"?
+            '<div class="field" style="margin-top:8px"><label>Sipariş değerlendirmesi</label>'+
+            '<select id="customerRating-'+esc(o.id)+'" style="padding:8px;border-radius:9px;border:1px solid #e3dad3">'+
+            [1,2,3,4,5].map(function(r){ return '<option value="'+r+'" '+(o.customer_rating===r?"selected":"")+'>'+r+' yıldız</option>'; }).join("")+'</select>'+
+            '<textarea id="customerReview-'+esc(o.id)+'" placeholder="Sipariş deneyimini yaz" style="margin-top:6px">'+esc(o.customer_review||"")+'</textarea>'+
+            '<button class="btnSm" data-act="saveCustomerReview" data-id="'+esc(o.id)+'" style="margin-top:6px">Değerlendirmeyi Gönder</button></div>':'')+
           '</div>';
       }).join("")
     :'<div class="empty">Bu telefon için sipariş geçmişi bulunamadı.</div>');
-  $("#sheetFoot").innerHTML='<button class="btnFull" data-act="sheetClose">Kapat</button>';
+  $("#sheetFoot").innerHTML='<div class="row2"><button class="btnGhost" data-act="logoutCustomer" style="flex:1">Hesaptan Çıkış</button><button class="btnFull" data-act="sheetClose" style="flex:1">Kapat</button></div>';
 }
 
 /* ============ BİLDİRİM ============ */
@@ -771,7 +777,6 @@ function openAdmin(){
 }
 function closeAdmin(){
   $("#adminPanel").classList.remove("show");
-  $("#accountIcon").classList.add("hidden");
   adminAuthed=false;
   renderAdmin();
 }
@@ -789,9 +794,9 @@ function doLogin(){
 }
 function renderAdmin(){
   if(!adminAuthed) return;
-  var tabs=[["orders","📦 Siparişler"],["menu","🍽️ Menü"],["cats","🗂️ Kategoriler"],["slides","🖼️ Kampanya & Slider"],["notify","🔔 Bildirim"],["settings","⚙️ Ayarlar"]];
+  var tabs=[["orders","📦 Siparişler"],["accounting","📊 Muhasebe"],["customers","👤 Müşteriler"],["menu","🍽️ Menü"],["cats","🗂️ Kategoriler"],["slides","🖼️ Kampanya & Slider"],["notify","🔔 Bildirim"],["settings","⚙️ Ayarlar"]];
   $("#adminTabs").innerHTML=tabs.map(function(t){ return '<button class="'+(adminTab===t[0]?"active":"")+'" data-act="tab" data-id="'+t[0]+'">'+t[1]+'</button>'; }).join("");
-  ({orders:renderAdminOrders,menu:renderAdminMenu,cats:renderAdminCats,slides:renderAdminSlides,notify:renderAdminNotify,settings:renderAdminSettings})[adminTab]();
+  ({orders:renderAdminOrders,accounting:renderAdminAccounting,customers:renderAdminCustomers,menu:renderAdminMenu,cats:renderAdminCats,slides:renderAdminSlides,notify:renderAdminNotify,settings:renderAdminSettings})[adminTab]();
 }
 function renderAdminOrders(){
   var today=new Date(); today.setHours(0,0,0,0);
@@ -825,6 +830,68 @@ function renderAdminOrders(){
         '<button class="btnGhost" data-act="call" data-id="'+esc(o.phone)+'">📞 Ara</button></div></div>';
   }).join("") : '<div class="empty">Sipariş yok.</div>';
   $("#adminContent").innerHTML=html;
+}
+function sumActive(ordersList){
+  return ordersList.reduce(function(sum,o){ return sum+(o.status==="İptal"?0:Number(o.total||0)); },0);
+}
+function renderAdminAccounting(){
+  var now=new Date();
+  var startDay=new Date(now); startDay.setHours(0,0,0,0);
+  var startWeek=new Date(now); startWeek.setDate(now.getDate()-now.getDay()); startWeek.setHours(0,0,0,0);
+  var startMonth=new Date(now.getFullYear(),now.getMonth(),1);
+  var valid=orders.filter(function(o){ return o.status!=="İptal"; });
+  var daily=sumActive(orders.filter(function(o){ return new Date(o.createdAt)>=startDay; }));
+  var weekly=sumActive(orders.filter(function(o){ return new Date(o.createdAt)>=startWeek; }));
+  var monthly=sumActive(orders.filter(function(o){ return new Date(o.createdAt)>=startMonth; }));
+  var debt=valid.filter(function(o){ return o.payment==="Kapıda Nakit"||o.payment==="Kapıda Kart"; })
+    .reduce(function(sum,o){ return sum+Number(o.total||0); },0);
+  var online=valid.filter(function(o){ return o.payment==="Online"; })
+    .reduce(function(sum,o){ return sum+Number(o.total||0); },0);
+  var door=valid.filter(function(o){ return o.payment!=="Online"; })
+    .reduce(function(sum,o){ return sum+Number(o.total||0); },0);
+  $("#adminContent").innerHTML=
+    '<div class="stats">'+
+      '<div class="stat"><b>'+money(daily)+'</b><small>Bugünkü satış</small></div>'+
+      '<div class="stat"><b>'+money(weekly)+'</b><small>Haftalık satış</small></div>'+
+      '<div class="stat"><b>'+money(monthly)+'</b><small>Aylık satış</small></div>'+
+    '</div>'+
+    '<div class="stats">'+
+      '<div class="stat"><b>'+money(online)+'</b><small>Online tahsilat</small></div>'+
+      '<div class="stat"><b>'+money(door)+'</b><small>Kapıda tahsilat</small></div>'+
+      '<div class="stat"><b>'+money(debt)+'</b><small>Tahsil bekleyen borç</small></div>'+
+    '</div>'+
+    '<div class="card"><h4>Günlük işlem listesi</h4>'+
+      (orders.filter(function(o){ return new Date(o.createdAt)>=startDay; }).length?
+        orders.filter(function(o){ return new Date(o.createdAt)>=startDay; }).map(function(o){
+          return '<div class="line"><b>'+esc(o.id)+'</b> · '+esc(o.name)+' · '+esc(o.payment)+' · '+money(o.total)+' · '+esc(o.status)+'</div>';
+        }).join(""):'<div class="empty">Bugün işlem yok.</div>')+
+    '</div>';
+}
+function renderAdminCustomers(){
+  var phones={};
+  orders.forEach(function(o){
+    var phone=(o.phone||"").replace(/\D/g,"");
+    if(!phone) return;
+    if(!phones[phone]) phones[phone]={phone:phone,name:o.name,orders:[],addresses:{}};
+    phones[phone].name=o.name;
+    phones[phone].orders.push(o);
+    if(o.addr) phones[phone].addresses[o.addr]=true;
+  });
+  var list=Object.keys(phones).map(function(phone){ return phones[phone]; });
+  $("#adminContent").innerHTML=list.length?list.map(function(customer){
+    var active=customer.orders.filter(function(o){ return o.status!=="İptal"; });
+    var total=active.reduce(function(sum,o){ return sum+Number(o.total||0); },0);
+    var debt=active.filter(function(o){ return o.payment==="Kapıda Nakit"||o.payment==="Kapıda Kart"; })
+      .reduce(function(sum,o){ return sum+Number(o.total||0); },0);
+    var ratings=customer.orders.filter(function(o){ return o.customer_rating; }).map(function(o){ return o.customer_rating; });
+    var avg=ratings.length?(ratings.reduce(function(a,b){ return a+b; },0)/ratings.length).toFixed(1):"-";
+    var reviewList=customer.orders.filter(function(o){ return o.customer_review; }).slice(0,3);
+    return '<div class="card"><div class="oHead"><h4>'+esc(customer.name)+' · '+esc(customer.phone)+'</h4><span class="tag">Borç '+money(debt)+'</span></div>'+
+      '<div class="line">Toplam sipariş: '+customer.orders.length+' · Toplam ciro: '+money(total)+' · Müşteri puanı: '+avg+'</div>'+
+      '<div class="line">Adres: '+Object.keys(customer.addresses).map(esc).join(" · ")+'</div>'+
+      (reviewList.length?reviewList.map(function(o){ return '<div class="line">“'+esc(o.customer_review)+'” · '+o.customer_rating+' yıldız</div>'; }).join(""):'')+
+      '<div class="row2" style="margin-top:8px"><button class="btnGhost" data-act="call" data-id="'+esc(customer.phone)+'">📞 Ara</button></div></div>';
+  }).join(""):'<div class="empty">Henüz müşteri hesabı yok.</div>';
 }
 function renderAdminMenu(){
   if(pForm){ renderProductForm(); return; }
@@ -1050,6 +1117,26 @@ function handleAct(act,el){
       supabaseRequest("customers","POST",[{"phone":customerPhone,"name":profileName,"address":profileAddress,"updated_at":new Date().toISOString()}]).catch(function(){});
       toast("Bilgilerin kaydedildi");
       closeSheet(true);
+      break;
+    case "saveCustomerReview":
+      var reviewOrder=orders.filter(function(o){ return o.id===id; })[0];
+      if(reviewOrder){
+        reviewOrder.customer_rating=+(document.getElementById("customerRating-"+id).value||0);
+        reviewOrder.customer_review=(document.getElementById("customerReview-"+id).value||"").trim();
+        save("hilal_orders",orders);
+        updateSupabaseOrder(id,{customer_rating:reviewOrder.customer_rating,customer_review:reviewOrder.customer_review});
+        toast("Değerlendirmen gönderildi");
+        renderAccountSheet();
+      }
+      break;
+    case "logoutCustomer":
+      customerProfile={name:"",phone:"",addresses:[]};
+      customerPhone="";
+      save("hilal_customer_profile",customerProfile);
+      save("hilal_customer_phone",customerPhone);
+      closeSheet(true);
+      setTimeout(function(){ openSheet("account"); },250);
+      toast("Hesaptan çıkış yapıldı");
       break;
     case "adminOpen": openAdmin(); break;
     case "adminClose": closeAdmin(); break;
