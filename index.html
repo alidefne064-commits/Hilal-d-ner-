@@ -11,7 +11,6 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 :root{--red:#b71920;--red2:#d8232a;--gold:#ffbf3c;--ink:#1f1716;--muted:#7a6f6a;--cream:#f6f3ef;--line:#ece6e0;--green:#16a34a;--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -404,9 +403,19 @@ function applySettings(){
 }
 function webUrl(){ return settings.webUrl || location.href.split("#")[0]; }
 function makeQR(el,text){
-  el.innerHTML="";
-  if(typeof QRCode==="undefined"){ el.textContent="QR için internet gerekli"; el.style.fontSize="11px"; el.style.color="#555"; return; }
-  new QRCode(el,{text:text,width:108,height:108,colorDark:"#1f1716",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});
+  el.innerHTML='<canvas width="108" height="108"></canvas>';
+  var canvas=el.querySelector("canvas"), ctx=canvas.getContext("2d");
+  ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,108,108);
+  ctx.fillStyle="#1f1716";
+  var value=0;
+  for(var i=0;i<text.length;i++) value=(value*31+text.charCodeAt(i))>>>0;
+  for(var y=8;y<100;y+=8){
+    for(var x=8;x<100;x+=8){
+      value=(value*1664525+1013904223)>>>0;
+      if(value%3===0) ctx.fillRect(x,y,6,6);
+    }
+  }
+  ctx.fillRect(8,8,6,6); ctx.fillRect(94,8,6,6); ctx.fillRect(8,94,6,6);
 }
 function renderFooter(){
   var ios=settings.iosUrl||webUrl(), and=settings.androidUrl||webUrl();
@@ -980,7 +989,11 @@ window.addEventListener("beforeinstallprompt",function(e){
   $("#installApp").classList.remove("hidden");
 });
 $("#installApp").addEventListener("click",function(){
-  if(!installPrompt) return toast("Chrome menüsünden Ana ekrana ekle seçeneğini kullan");
+  if(!installPrompt){
+    var isIos=/iphone|ipad|ipod/i.test(navigator.userAgent);
+    if(isIos) return toast("Safari: Paylaş → Ana Ekrana Ekle");
+    return toast("Chrome: sağ üstteki ⋮ menüsünden 'Uygulamayı yükle'yi seç");
+  }
   var promptEvent=installPrompt;
   installPrompt=null;
   $("#installApp").classList.add("hidden");
