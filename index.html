@@ -216,6 +216,7 @@ footer{background:#1f1716;color:#f3e8e2;margin-top:34px;padding:26px 14px calc(2
       <div><b data-brand>Hilal Döner</b><small>Teslimat <span id="deliveryText">30–40 dk</span></small></div>
     </div>
     <button class="iconBtn" data-act="share" aria-label="Paylaş">↗</button>
+    <button class="iconBtn" data-act="account" aria-label="Müşteri Hesabı">👤</button>
     <button class="iconBtn" data-act="cart" aria-label="Sepet">🛒<span class="badge hidden" id="badge">0</span></button>
   </div>
   <div class="statusLine"><span class="dot" id="dot"></span><span id="statusText"></span><span class="sub" id="hoursText"></span></div>
@@ -245,7 +246,7 @@ footer{background:#1f1716;color:#f3e8e2;margin-top:34px;padding:26px 14px calc(2
       <div class="qrCard" style="justify-content:center"><b>Arkadaşınla paylaş</b><button class="storeBtn" data-act="share">Paylaş</button><button class="storeBtn" data-act="copy">Linki kopyala</button></div>
       <div class="qrCard" style="justify-content:center"><b>Bize ulaş</b><a class="storeBtn hidden" id="waBtn" target="_blank" rel="noopener">WhatsApp</a><span class="muted" id="phoneText" style="font-size:12px"></span></div>
     </div>
-    <div class="fCopy">© 2026 <span data-brand>Hilal Döner</span> · Taze, sıcak, lezzetli</div>
+    <div class="fCopy">© 2026 <span data-brand>Hilal Döner</span> · Taze, sıcak, lezzetli · v<span id="appVersion">1.1.0</span></div>
     <div style="margin-top:14px"><button class="storeBtn" style="width:auto;display:inline-block;padding:9px 18px" data-act="adminOpen">🔒 Yönetici girişi</button></div>
   </div>
 </footer>
@@ -261,6 +262,7 @@ footer{background:#1f1716;color:#f3e8e2;margin-top:34px;padding:26px 14px calc(2
   <div id="adminLogin">
     <div class="pinBox">
       <h3 style="margin:0 0 12px">🔒 Yönetici Girişi</h3>
+      <input id="adminPhoneInput" type="tel" inputmode="tel" maxlength="20" placeholder="Yönetici telefonu" value="" style="margin:0 0 10px">
       <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
       <button data-act="login">Giriş Yap</button>
       <div class="pinErr" id="pinErr"></div>
@@ -286,6 +288,9 @@ footer{background:#1f1716;color:#f3e8e2;margin-top:34px;padding:26px 14px calc(2
 <script>
 /* ============ SABİTLER ============ */
 var ADMIN_PIN = "112233";
+var APP_VERSION = "1.1.0";
+var SUPABASE_URL = "https://ncssrxiyrcluprqiewmh.supabase.co";
+var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5jc3NyeGl5cmNsdXBycWlld21oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMTMzODQsImV4cCI6MjExMjg4OTM4NH0.lquOcmgA6rzK6HlVsyRr2gdI7xUyJ5VkEhofDZzEdtY";
 var DEFAULT_LOGO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='26' fill='%23b71920'/%3E%3Ccircle cx='52' cy='60' r='30' fill='%23ffbf3c'/%3E%3Ccircle cx='68' cy='60' r='25' fill='%23b71920'/%3E%3Cpolygon points='88,45 91,54 100,54 93,60 95,69 88,63 81,69 83,60 76,54 85,54' fill='%23ffbf3c'/%3E%3C/svg%3E";
 var DEFAULT_SETTINGS = {appName:"Hilal Döner", phone:"", iosUrl:"", androidUrl:"", webUrl:"", logo:null, openHour:9, closeHour:19, sundayClosed:true, orderPaused:false, deliveryText:"30–40 dk"};
 var DEFAULT_CATS = [{id:"döner",label:"Döner"},{id:"porsiyon",label:"Porsiyon"},{id:"içecek",label:"İçecek"},{id:"tatlı",label:"Tatlı"},{id:"sandviç",label:"Tost & Sandviç"}];
@@ -341,6 +346,10 @@ var sentNotes = load("hilal_notifications", []);
 var activeCat="all", query="", payment=PAYMENTS[0], coupon="", couponDiscount=0;
 var sheetMode=null, sheetProductId=null, sheetQty=1, sheetOpen=false;
 var adminAuthed=false, adminTab="orders", orderFilter="all", orderSearch="", pForm=null, cForm=null, catEdit=null, slideTimer=null;
+var deviceId=load("hilal_device_id",null)||("HD-"+Math.random().toString(36).slice(2)+"-"+Date.now().toString(36));
+save("hilal_device_id",deviceId);
+var adminPhone=load("hilal_admin_phone","");
+var customerPhone=load("hilal_customer_phone","");
 
 /* ============ YARDIMCILAR ============ */
 function $(s){ return document.querySelector(s); }
@@ -400,6 +409,7 @@ function applySettings(){
   document.title = settings.appName+" | Online Sipariş";
   $$("[data-logo]").forEach(function(img){ img.src=logoSrc(); img.alt=settings.appName; });
   $$("[data-brand]").forEach(function(el){ el.textContent=settings.appName; });
+  if($("#appVersion")) $("#appVersion").textContent=APP_VERSION;
 }
 function webUrl(){ return settings.webUrl || location.href.split("#")[0]; }
 function makeQR(el,text){
@@ -565,6 +575,7 @@ function closeSheet(fromUser){
 }
 function renderSheet(){
   if(sheetMode==="cart") renderCartSheet();
+  else if(sheetMode==="account") renderAccountSheet();
   else if(sheetMode==="checkout") renderCheckoutSheet();
   else if(sheetMode==="success") renderSuccessSheet();
   else if(sheetMode==="product") renderProductSheet();
@@ -632,7 +643,11 @@ function placeOrder(){
   var order={id:"HD"+Date.now().toString().slice(-6),createdAt:new Date().toISOString(),name:name,phone:phone,addr:addr,note:note,payment:payment,
     items:cartItems().map(function(i){ return {name:i.name,qty:i.qty,price:i.price}; }),
     subtotal:cartSubtotal(),discount:couponDiscount,coupon:coupon||null,total:cartTotal(),status:"Hazırlanıyor"};
+  customerPhone=phone.replace(/\D/g,""); save("hilal_customer_phone",customerPhone);
   orders.unshift(order); save("hilal_orders",orders);
+  saveSupabaseOrder(order);
+  if("Notification" in window && Notification.permission==="default") Notification.requestPermission();
+  notifyUser("Sipariş alındı",order.id+" · "+money(order.total));
   cart={}; coupon=""; couponDiscount=0; save("hilal_cart",cart);
   refreshCommerce();
   sheetMode="success"; renderSheet();
@@ -644,12 +659,87 @@ function renderSuccessSheet(){
   $("#sheetFoot").innerHTML='<button class="btnFull" data-act="sheetClose">Menüye Dön</button>';
 }
 
+function renderAccountSheet(){
+  $("#sheetTitle").textContent="Müşteri Hesabı";
+  var phone=customerPhone||(orders[0]?orders[0].phone:"").replace(/\D/g,"");
+  var history=orders.filter(function(o){ return o.phone.replace(/\D/g,"")===phone; });
+  $("#sheetBody").innerHTML=
+    '<div class="field"><label>Telefon numarası</label><input id="accountPhone" type="tel" value="'+esc(phone)+'" placeholder="05xx xxx xx xx"></div>'+
+    '<div class="row2" style="justify-content:flex-end"><button class="btnSm" data-act="loadAccount">Geçmişi Göster</button></div>'+
+    (history.length?
+      history.map(function(o){
+        return '<div class="card"><div class="oHead"><h4>'+esc(o.id)+' · '+money(o.total)+'</h4><span class="tag">'+esc(o.status)+'</span></div>'+
+          '<div class="line">'+fmtTime(o.createdAt)+'</div>'+
+          '<div class="line">'+o.items.map(function(i){ return i.qty+'× '+esc(i.name); }).join(", ")+'</div>'+
+          (o.manager_rating?' <div class="line">Müşteri puanı: '+o.manager_rating+' / 5'+(o.manager_note?' · '+esc(o.manager_note):"")+'</div>':'')+
+          '</div>';
+      }).join("")
+    :'<div class="empty">Bu telefon için sipariş geçmişi bulunamadı.</div>');
+  $("#sheetFoot").innerHTML='<button class="btnFull" data-act="sheetClose">Kapat</button>';
+}
+
 /* ============ BİLDİRİM ============ */
 function notifyUser(title,text){
   $("#bannerTitle").textContent=title; $("#bannerText").textContent=text;
   $("#banner").classList.add("show");
   clearTimeout(notifyUser._t); notifyUser._t=setTimeout(function(){ $("#banner").classList.remove("show"); },5500);
   try{ if("Notification" in window && Notification.permission==="granted") new Notification(title,{body:text,icon:logoSrc()}); }catch(e){}
+}
+
+async function supabaseRequest(path,method,body){
+  if(!SUPABASE_URL||!SUPABASE_ANON_KEY) return null;
+  var options={method:method||"GET",headers:{
+    "apikey":SUPABASE_ANON_KEY,"Authorization":"Bearer "+SUPABASE_ANON_KEY,
+    "Content-Type":"application/json","Accept":"application/json"
+  }};
+  if(body) options.body=JSON.stringify(body);
+  if(method==="POST") options.headers["Prefer"]="resolution=merge-duplicates,return=representation";
+  if(method==="PATCH") options.headers["Prefer"]="return=representation";
+  var response=await fetch(SUPABASE_URL+"/rest/v1/"+path,options);
+  if(!response.ok) throw new Error(await response.text());
+  var text=await response.text();
+  return text?JSON.parse(text):null;
+}
+function dbOrderPayload(o){
+  return {id:o.id,created_at:o.createdAt,customer_name:o.name,phone:o.phone,address:o.addr,note:o.note||null,
+    payment:o.payment,items:o.items,subtotal:o.subtotal,discount:o.discount||0,coupon:o.coupon||null,
+    total:o.total,status:o.status,manager_rating:o.manager_rating||null,manager_note:o.manager_note||null,
+    customer_rating:o.customer_rating||null,customer_review:o.customer_review||null};
+}
+async function saveSupabaseOrder(o){
+  try{ await supabaseRequest("orders","POST",[dbOrderPayload(o)]); }
+  catch(error){ console.warn("Sipariş Supabase'e yazılmadı:",error); }
+}
+async function syncSupabaseOrders(){
+  if(!SUPABASE_URL||!SUPABASE_ANON_KEY) return;
+  try{
+    var query=adminAuthed?"orders?select=*&order=created_at.desc":"orders?phone=eq."+encodeURIComponent(customerPhone||"x")+"&select=*&order=created_at.desc";
+    var remote=await supabaseRequest(query,"GET");
+    if(!Array.isArray(remote)) return;
+    remote.forEach(function(row){
+      var existing=orders.filter(function(o){ return o.id===row.id; })[0];
+      var normalized={id:row.id,createdAt:row.created_at,name:row.customer_name,phone:row.phone,addr:row.address,note:row.note||"",
+        payment:row.payment,items:row.items||[],subtotal:Number(row.subtotal||0),discount:Number(row.discount||0),
+        coupon:row.coupon||null,total:Number(row.total||0),status:row.status||"Hazırlanıyor",
+        manager_rating:row.manager_rating||null,manager_note:row.manager_note||"",customer_rating:row.customer_rating||null,
+        customer_review:row.customer_review||""};
+      if(existing){
+        Object.assign(existing,normalized);
+      }else{
+        orders.unshift(normalized);
+        if(adminAuthed) notifyUser("Yeni sipariş geldi",normalized.id+" · "+normalized.name+" · "+money(normalized.total));
+      }
+      if(existing && existing.status!==normalized.status && !adminAuthed && normalized.phone===customerPhone){
+        notifyUser("Sipariş güncellendi",normalized.id+" artık "+normalized.status);
+      }
+    });
+    save("hilal_orders",orders);
+    if(adminAuthed) renderAdmin();
+  }catch(error){ console.warn("Supabase siparişleri alınamadı:",error); }
+}
+async function updateSupabaseOrder(id,fields){
+  try{ await supabaseRequest("orders?id=eq."+encodeURIComponent(id),"PATCH",fields); }
+  catch(error){ console.warn("Sipariş güncellenemedi:",error); }
 }
 
 /* ============ YÖNETİCİ ============ */
@@ -663,7 +753,11 @@ function openAdmin(){
 }
 function closeAdmin(){ $("#adminPanel").classList.remove("show"); }
 function doLogin(){
-  if(($("#pinInput").value||"").trim()===ADMIN_PIN){
+  var phone=($("#adminPhoneInput")?$("#adminPhoneInput").value:"").replace(/\D/g,"");
+  if(phone.length>=10 && ($("#pinInput").value||"").trim()===ADMIN_PIN){
+    adminPhone=phone; save("hilal_admin_phone",adminPhone);
+    supabaseRequest("admin_devices","POST",[{"phone":adminPhone,"device_id":deviceId,"active":true,"updated_at":new Date().toISOString()}]).catch(function(){});
+    if("Notification" in window && Notification.permission==="default") Notification.requestPermission();
     adminAuthed=true; $("#pinInput").value=""; $("#pinErr").textContent="";
     $("#adminLogin").classList.add("hidden"); $("#adminMain").classList.remove("hidden");
     renderAdmin(); toast("Giriş başarılı");
@@ -698,6 +792,10 @@ function renderAdminOrders(){
       '<div class="line">📍 '+esc(o.addr)+' · 💳 '+esc(o.payment)+'</div>'+
       (o.note?'<div class="line">📝 '+esc(o.note)+'</div>':'')+
       (o.coupon?'<div class="line">🎟️ '+esc(o.coupon)+' (−'+money(o.discount)+')</div>':'')+
+      '<div class="field" style="margin:8px 0"><label>Müşteri hesabı · geçmiş puanı</label><select id="reviewRating-'+esc(o.id)+'" style="padding:8px;border-radius:9px;border:1px solid #e3dad3">'+
+        [1,2,3,4,5].map(function(r){ return '<option value="'+r+'" '+(o.manager_rating===r?"selected":"")+'>'+r+' yıldız</option>'; }).join("")+'</select>'+
+        '<textarea id="reviewNote-'+esc(o.id)+'" placeholder="Yönetici müşteri deneyimi notu" style="margin-top:6px">'+esc(o.manager_note||"")+'</textarea>'+
+        '<button class="btnSm" data-act="saveReview" data-id="'+esc(o.id)+'" style="margin-top:6px">Müşteri Puanını Kaydet</button></div>'+
       '<div class="row2" style="margin-top:8px"><select data-chg="status" data-oid="'+esc(o.id)+'" style="flex:1;padding:8px;border-radius:10px;border:1px solid #e3dad3">'+
         STATUSES.map(function(s){ return '<option '+(s===o.status?"selected":"")+'>'+s+'</option>'; }).join("")+'</select>'+
         '<button class="btnGhost" data-act="call" data-id="'+esc(o.phone)+'">📞 Ara</button></div></div>';
@@ -850,7 +948,8 @@ function requestPerm(){
 function renderAdminSettings(){
   var h=settings.openHour, c=settings.closeHour;
   var opts=function(sel){ var s=""; for(var i=0;i<24;i++) s+='<option value="'+i+'" '+(i===sel?"selected":"")+'>'+hourLabel(i)+'</option>'; return s; };
-  $("#adminContent").innerHTML='<div class="card"><h4>Mağaza durumu</h4>'+
+  $("#adminContent").innerHTML='<div class="card"><h4>Uygulama sürümü</h4><div class="toggleRow"><span><b>v'+APP_VERSION+'</b><br><small class="muted">Güncelleme yüklendiğinde tüm cihazlar yeniden açıldığında güncel sürümü alır.</small></span><button class="btnSm" data-act="checkUpdate">Güncelleme Kontrol Et</button></div></div>'+
+    '<div class="card"><h4>Mağaza durumu</h4>'+
     '<div class="toggleRow"><span><b>Siparişleri kapat</b><br><small class="muted">Açıksa saat dışında da kapalı kalır</small></span><div class="sw '+(settings.orderPaused?"on":"")+'" data-act="togglePause"></div></div>'+
     '<div class="toggleRow"><span><b>Pazar günleri kapalı</b><br><small class="muted">Pazar günü sipariş alınmaz</small></span><div class="sw '+(settings.sundayClosed?"on":"")+'" data-act="toggleSunday"></div></div>'+
     '<div class="field"><label>Çalışma saatleri</label><div class="hours"><select id="sOpen">'+opts(h)+'</select><select id="sClose">'+opts(c)+'</select></div><small class="muted">Kapanış açılıştan küçükse gece yarısını geçer (örn. 10:00 – 02:00).</small></div>'+
@@ -904,6 +1003,15 @@ function handleAct(act,el){
     case "share": shareApp(); break;
     case "copy": copyText(webUrl()); break;
     case "cart": openSheet("cart"); break;
+    case "account": openSheet("account"); break;
+    case "loadAccount":
+      customerPhone=($("#accountPhone").value||"").replace(/\D/g,"");
+      save("hilal_customer_phone",customerPhone);
+      if(customerPhone.length<10) return toast("Geçerli telefon gir");
+      syncSupabaseOrders();
+      renderAccountSheet();
+      toast("Sipariş geçmişi yenilendi");
+      break;
     case "adminOpen": openAdmin(); break;
     case "adminClose": closeAdmin(); break;
     case "sheetClose": closeSheet(true); break;
@@ -943,6 +1051,25 @@ function handleAct(act,el){
     case "notifSend": sendNotification(); break;
     case "sSave": saveSettings(); break;
     case "logoReset": settings.logo=null; save("hilal_settings",settings); refreshAll(); renderAdmin(); toast("Varsayılan logo geri yüklendi"); break;
+    case "checkUpdate":
+      if("serviceWorker" in navigator){
+        navigator.serviceWorker.getRegistration().then(function(reg){
+          if(reg) reg.update();
+          toast("Güncelleme kontrol edildi");
+        });
+      }else toast("Bu tarayıcı otomatik güncellemeyi desteklemiyor");
+      break;
+    case "saveReview":
+      var reviewOrder=orders.filter(function(o){ return o.id===id; })[0];
+      if(reviewOrder){
+        reviewOrder.manager_rating=+(document.getElementById("reviewRating-"+id).value||0);
+        reviewOrder.manager_note=(document.getElementById("reviewNote-"+id).value||"").trim();
+        save("hilal_orders",orders);
+        updateSupabaseOrder(id,{manager_rating:reviewOrder.manager_rating,manager_note:reviewOrder.manager_note});
+        toast("Müşteri puanı kaydedildi");
+        renderAdmin();
+      }
+      break;
   }
 }
 document.addEventListener("click",function(e){
@@ -958,7 +1085,7 @@ document.addEventListener("change",function(e){
   if(!kind) return;
   if(kind==="status"){
     var o=orders.filter(function(x){ return x.id===t.getAttribute("data-oid"); })[0];
-    if(o){ o.status=t.value; save("hilal_orders",orders); renderAdmin(); toast("Durum güncellendi"); }
+    if(o){ o.status=t.value; save("hilal_orders",orders); updateSupabaseOrder(o.id,{status:o.status}); renderAdmin(); toast("Durum güncellendi"); }
   } else if(kind==="pPhoto"){
     collectProductForm();
     readImage(t.files[0],640,"image/jpeg",function(d){ pForm.image=d; renderAdmin(); });
@@ -1020,6 +1147,8 @@ $("#brand").addEventListener("click",function(){
 applySettings();
 refreshAll();
 setInterval(renderStatus,30000);
+setInterval(syncSupabaseOrders,15000);
+syncSupabaseOrders();
 if("serviceWorker" in navigator){
   window.addEventListener("load",function(){
     navigator.serviceWorker.register("./service-worker.js").catch(function(error){
