@@ -1,6 +1,7 @@
-var CACHE_NAME = "hilal-doner-pwa-v1.1.0";
+var CACHE_NAME = "hilal-doner-pwa-v1.2.0";
 var APP_SHELL = [
-  "./11hilal-doner-app-v2.html",
+  "./",
+  "./index.html",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

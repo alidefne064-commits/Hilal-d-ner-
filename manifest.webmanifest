@@ -1,9 +1,9 @@
 {
-  "id": "./11hilal-doner-app-v2.html",
+  "id": "./",
   "name": "Hilal Döner | Online Sipariş",
   "short_name": "Hilal Döner",
   "description": "Hilal Döner menüsünden online sipariş ver.",
-  "start_url": "./11hilal-doner-app-v2.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f6f3ef",

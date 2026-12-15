@@ -216,7 +216,7 @@ footer{background:#1f1716;color:#f3e8e2;margin-top:34px;padding:26px 14px calc(2
       <div><b data-brand>Hilal Döner</b><small>Teslimat <span id="deliveryText">30–40 dk</span></small></div>
     </div>
     <button class="iconBtn" data-act="share" aria-label="Paylaş">↗</button>
-    <button class="iconBtn" data-act="account" aria-label="Müşteri Hesabı">👤</button>
+    <button class="iconBtn hidden" id="accountIcon" data-act="account" aria-label="Müşteri Hesabı">👤</button>
     <button class="iconBtn" data-act="cart" aria-label="Sepet">🛒<span class="badge hidden" id="badge">0</span></button>
   </div>
   <div class="statusLine"><span class="dot" id="dot"></span><span id="statusText"></span><span class="sub" id="hoursText"></span></div>
@@ -288,7 +288,7 @@ footer{background:#1f1716;color:#f3e8e2;margin-top:34px;padding:26px 14px calc(2
 <script>
 /* ============ SABİTLER ============ */
 var ADMIN_PIN = "112233";
-var APP_VERSION = "1.1.0";
+var APP_VERSION = "1.2.0";
 var SUPABASE_URL = "https://ncssrxiyrcluprqiewmh.supabase.co";
 var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5jc3NyeGl5cmNsdXBycWlld21oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczMTMzODQsImV4cCI6MjExMjg4OTM4NH0.lquOcmgA6rzK6HlVsyRr2gdI7xUyJ5VkEhofDZzEdtY";
 var DEFAULT_LOGO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='26' fill='%23b71920'/%3E%3Ccircle cx='52' cy='60' r='30' fill='%23ffbf3c'/%3E%3Ccircle cx='68' cy='60' r='25' fill='%23b71920'/%3E%3Cpolygon points='88,45 91,54 100,54 93,60 95,69 88,63 81,69 83,60 76,54 85,54' fill='%23ffbf3c'/%3E%3C/svg%3E";
@@ -350,6 +350,7 @@ var deviceId=load("hilal_device_id",null)||("HD-"+Math.random().toString(36).sli
 save("hilal_device_id",deviceId);
 var adminPhone=load("hilal_admin_phone","");
 var customerPhone=load("hilal_customer_phone","");
+var customerProfile=load("hilal_customer_profile",{name:"",phone:"",addresses:[]});
 
 /* ============ YARDIMCILAR ============ */
 function $(s){ return document.querySelector(s); }
@@ -625,10 +626,13 @@ function renderProductSheet(){
 function renderCheckoutSheet(){
   if(!isOpen()){ toast("Şu an siparişler kapalı"); closeSheet(true); return; }
   $("#sheetTitle").textContent="Sipariş Bilgileri";
+  var addresses=customerProfile.addresses||[];
+  var addressOptions=addresses.map(function(a,i){ return '<option value="'+esc(a)+'" '+(i===0?'selected':'')+'>'+esc(a)+'</option>'; }).join("");
   $("#sheetBody").innerHTML =
-    '<div class="field"><label>Ad soyad</label><input id="cName" placeholder="Örn. Ahmet Yılmaz" autocomplete="name"></div>'+
-    '<div class="field"><label>Telefon</label><input id="cPhone" type="tel" placeholder="05xx xxx xx xx" autocomplete="tel"></div>'+
-    '<div class="field"><label>Adres</label><textarea id="cAddr" placeholder="Mahalle, sokak, bina, daire"></textarea></div>'+
+    '<div class="field"><label>Ad soyad</label><input id="cName" value="'+esc(customerProfile.name||"")+'" placeholder="Örn. Ahmet Yılmaz" autocomplete="name"></div>'+
+    '<div class="field"><label>Telefon</label><input id="cPhone" type="tel" value="'+esc(customerProfile.phone||customerPhone||"")+'" placeholder="05xx xxx xx xx" autocomplete="tel"></div>'+
+    (addresses.length?'<div class="field"><label>Kayıtlı adres</label><select id="cAddrSelect">'+addressOptions+'<option value="__new__">Yeni adres ekle</option></select></div>':'')+
+    '<div class="field"><label>Teslimat adresi</label><textarea id="cAddr" placeholder="Mahalle, sokak, bina, daire">'+esc(addresses[0]||"")+'</textarea></div>'+
     '<div class="field"><label>Ödeme</label><div class="payOpts">'+PAYMENTS.map(function(p){ return '<button class="payOpt '+(p===payment?"sel":"")+'" data-act="pay" data-id="'+esc(p)+'">'+esc(p)+'</button>'; }).join("")+'</div></div>'+
     '<div class="field"><label>Not (opsiyonel)</label><textarea id="cNote" placeholder="Acı olsun, soğan olmasın..."></textarea></div>';
   $("#sheetFoot").innerHTML='<div class="tRow big" style="margin:0 0 8px;border:0;padding:0"><span>Toplam</span><span>'+money(cartTotal())+'</span></div><button class="btnFull" data-act="placeOrder">Siparişi Ver</button>';
@@ -644,6 +648,14 @@ function placeOrder(){
     items:cartItems().map(function(i){ return {name:i.name,qty:i.qty,price:i.price}; }),
     subtotal:cartSubtotal(),discount:couponDiscount,coupon:coupon||null,total:cartTotal(),status:"Hazırlanıyor"};
   customerPhone=phone.replace(/\D/g,""); save("hilal_customer_phone",customerPhone);
+  customerProfile.name=name;
+  customerProfile.phone=customerPhone;
+  customerProfile.addresses=customerProfile.addresses||[];
+  if(addr.length>=8 && customerProfile.addresses.indexOf(addr)===-1){
+    customerProfile.addresses.unshift(addr);
+    customerProfile.addresses=customerProfile.addresses.slice(0,5);
+  }
+  save("hilal_customer_profile",customerProfile);
   orders.unshift(order); save("hilal_orders",orders);
   saveSupabaseOrder(order);
   if("Notification" in window && Notification.permission==="default") Notification.requestPermission();
@@ -661,11 +673,16 @@ function renderSuccessSheet(){
 
 function renderAccountSheet(){
   $("#sheetTitle").textContent="Müşteri Hesabı";
-  var phone=customerPhone||(orders[0]?orders[0].phone:"").replace(/\D/g,"");
+  var phone=customerProfile.phone||customerPhone||(orders[0]?orders[0].phone:"").replace(/\D/g,"");
   var history=orders.filter(function(o){ return o.phone.replace(/\D/g,"")===phone; });
+  var addressOptions=(customerProfile.addresses||[]).map(function(a,i){
+    return '<option value="'+esc(a)+'">'+esc(a)+'</option>';
+  }).join("");
   $("#sheetBody").innerHTML=
+    '<div class="field"><label>Ad soyad</label><input id="accountName" value="'+esc(customerProfile.name||"")+'" placeholder="Ad soyad"></div>'+
     '<div class="field"><label>Telefon numarası</label><input id="accountPhone" type="tel" value="'+esc(phone)+'" placeholder="05xx xxx xx xx"></div>'+
-    '<div class="row2" style="justify-content:flex-end"><button class="btnSm" data-act="loadAccount">Geçmişi Göster</button></div>'+
+    '<div class="field"><label>Adres</label><input id="accountAddress" value="'+esc((customerProfile.addresses||[])[0]||"")+'" placeholder="Mahalle, sokak, bina, daire"></div>'+
+    '<div class="row2" style="justify-content:flex-end"><button class="btnSm" data-act="saveCustomerProfile">Kaydet</button></div>'+
     (history.length?
       history.map(function(o){
         return '<div class="card"><div class="oHead"><h4>'+esc(o.id)+' · '+money(o.total)+'</h4><span class="tag">'+esc(o.status)+'</span></div>'+
@@ -747,11 +764,17 @@ function openAdmin(){
   $("#adminPanel").classList.add("show");
   $("#adminLogin").classList.toggle("hidden",adminAuthed);
   $("#adminMain").classList.toggle("hidden",!adminAuthed);
+  if(adminAuthed) $("#accountIcon").classList.remove("hidden");
   if(adminAuthed) renderAdmin();
   else setTimeout(function(){ $("#pinInput").focus(); },150);
   $("#adminPanel").scrollIntoView({behavior:"smooth"});
 }
-function closeAdmin(){ $("#adminPanel").classList.remove("show"); }
+function closeAdmin(){
+  $("#adminPanel").classList.remove("show");
+  $("#accountIcon").classList.add("hidden");
+  adminAuthed=false;
+  renderAdmin();
+}
 function doLogin(){
   var phone=($("#adminPhoneInput")?$("#adminPhoneInput").value:"").replace(/\D/g,"");
   if(phone.length>=10 && ($("#pinInput").value||"").trim()===ADMIN_PIN){
@@ -760,6 +783,7 @@ function doLogin(){
     if("Notification" in window && Notification.permission==="default") Notification.requestPermission();
     adminAuthed=true; $("#pinInput").value=""; $("#pinErr").textContent="";
     $("#adminLogin").classList.add("hidden"); $("#adminMain").classList.remove("hidden");
+    $("#accountIcon").classList.remove("hidden");
     renderAdmin(); toast("Giriş başarılı");
   } else { $("#pinErr").textContent="Hatalı PIN"; $("#pinInput").value=""; }
 }
@@ -1012,6 +1036,21 @@ function handleAct(act,el){
       renderAccountSheet();
       toast("Sipariş geçmişi yenilendi");
       break;
+    case "saveCustomerProfile":
+      var profileName=($("#accountName").value||"").trim();
+      var profilePhone=($("#accountPhone").value||"").replace(/\D/g,"");
+      var profileAddress=($("#accountAddress").value||"").trim();
+      if(profileName.length<2) return toast("Ad soyad gir");
+      if(profilePhone.length<10) return toast("Geçerli telefon gir");
+      if(profileAddress.length<8) return toast("Teslimat adresi gir");
+      customerProfile={name:profileName,phone:profilePhone,addresses:[profileAddress]};
+      customerPhone=profilePhone;
+      save("hilal_customer_profile",customerProfile);
+      save("hilal_customer_phone",customerPhone);
+      supabaseRequest("customers","POST",[{"phone":customerPhone,"name":profileName,"address":profileAddress,"updated_at":new Date().toISOString()}]).catch(function(){});
+      toast("Bilgilerin kaydedildi");
+      closeSheet(true);
+      break;
     case "adminOpen": openAdmin(); break;
     case "adminClose": closeAdmin(); break;
     case "sheetClose": closeSheet(true); break;
@@ -1082,6 +1121,10 @@ document.addEventListener("click",function(e){
 });
 document.addEventListener("change",function(e){
   var t=e.target, kind=t.getAttribute&&t.getAttribute("data-chg");
+  if(t.id==="cAddrSelect"){
+    var address=$("#cAddr");
+    if(address) address.value=t.value==="__new__"?"":t.value;
+  }
   if(!kind) return;
   if(kind==="status"){
     var o=orders.filter(function(x){ return x.id===t.getAttribute("data-oid"); })[0];
@@ -1146,6 +1189,9 @@ $("#brand").addEventListener("click",function(){
 /* ============ BAŞLAT ============ */
 applySettings();
 refreshAll();
+if(!customerProfile.name||!customerProfile.phone||(customerProfile.addresses||[]).length===0){
+  setTimeout(function(){ openSheet("account"); },600);
+}
 setInterval(renderStatus,30000);
 setInterval(syncSupabaseOrders,15000);
 syncSupabaseOrders();
